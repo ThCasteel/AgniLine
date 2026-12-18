@@ -1,0 +1,46 @@
+# configs/baselines_onnx_v1.yaml — ready-made ONNX models scored through the gate evaluator.
+# A `null` sha256 is not pinned: scoring then needs --allow-unpinned. DN = 10^4 x reflectance.
+version: v1
+weights_subdir: baselines          # under BURNMAP_WEIGHTS; model files are never in git
+
+# Single-date models: burned = P_post * (1 - P_pre) >= threshold, on the tiles of
+# train_v1.yaml `selection` (512 px, 64 px margin, stride 384), one tile per call.
+new_burn: {threshold: 0.5}
+
+models:
+  bmb_small:                       # B6: Blue Marble Burn small (Civimatica, Apache-2.0)
+    baseline: B6
+    file: blue_marble_burn_small_512.onnx
+    sha256: 4bb4539fd117d777f36429b3e3bd3153a66ff7c5d620a55b292fe7e9bd379f75   # 9,653,518 bytes
+    input: {name: image, shape: [1, 13, 512, 512], units: dn, clip_min: 0}
+    slots: [1, 2, 3, 8, 11, 12]    # positions of blue, green, red, nir, swir16, swir22; other slots are 0
+    # Mean and SD in DN for the 13 Sentinel-2 bands B01 ... B12.
+    mean: [2357.089, 2137.385, 2018.788, 2082.986, 2295.651, 2854.537, 3122.849, 3040.560, 3306.481, 1473.847, 506.070, 2472.825, 1838.929]
+    sd: [1624.683, 1675.806, 1557.708, 1833.702, 1823.738, 1733.977, 1732.131, 1679.732, 1727.260, 1024.687, 442.165, 1331.411, 1160.419]
+    output: {name: logits, shape: [1, 2, 512, 512], burned_index: 1}
+  prithvi_burnscars:               # B7: Prithvi-EO-2.0-300M-BurnScars (IBM and NASA, Apache-2.0)
+    baseline: B7
+    file: prithvi_eo2_300m_burnscars_512.onnx
+    sha256: null
+    input: {name: image, shape: [1, 6, 512, 512], units: reflectance, clip_min: 0}
+    # Mean and SD in reflectance for blue, green, red, nir, swir16, swir22.
+    mean: [0.033349706741586264, 0.05701185520536176, 0.05889748132001316, 0.2323245113436119, 0.1972854853760658, 0.11944914225186566]
+    sd: [0.02269135568823774, 0.026807560223070237, 0.04004109844362779, 0.07791732423672691, 0.08708738838140137, 0.07241979477437814]
+    output: {name: logits, shape: [1, 2, 512, 512], burned_index: 1}
+  # Our own exports, scored on the 2022 hold-out fires and on neg_test.
+  agniline_cnn:                    # arm R2 (AgniLine CNN)
+    file: AgniLine_CNN_v1.0.0.onnx
+    # The R2 export (models/AgniLine_CNN_v1.0.0_export.json), 489,063,766 bytes.
+    sha256: f0c8112dc31c7435f8d57a7078f14f41e7a00e73c3f08131cb51f245d352503a
+    input: {name: x, shape: [1, 12, 512, 512], units: standardized}
+    output: {name: logit, shape: [1, 1, 512, 512]}
+  agniline_vit:                    # arm R11 (AgniLine ViT), the shipped model
+    file: AgniLine_ViT_v1.0.0.onnx
+    # The R11 export (models/AgniLine_ViT_v1.0.0_export.json), 1,410,401,193 bytes.
+    sha256: 170cb871d8ed8220ebafd64199209697eb753526fe99deb2e97d523288ac01aa
+    input: {name: x, shape: [1, 12, 512, 512], units: standardized}
+    output: {name: logit, shape: [1, 1, 512, 512]}
+
+# Both ready-made models were trained on HLS Burn Scars (US fires of 2018 to 2021). They can have
+# seen our fires, so their scores on our fires can be too high. Every report states this.
+caveat: trained_on_us_fires_2018_2021

@@ -1,0 +1,139 @@
+# configs/envi_v1.yaml — ENVI application and the envi-run check (burnmap.envi.run).
+# Target: ENVI 6.3 + ENVI Deep Learning Runtime 4.0.1.
+# Tile size, band count and tile overlap are not repeated here. They come from
+# configs/train_v1.yaml: export.input_shape (bands, tile) and selection.margin_px (overlap). The
+# ENVI raster has the 12 model bands and one QA band per date (cloud masks).
+version: v1
+
+# ConfigureOnnxModel metadata. ENVI writes it into <stem>.envi.onnx with both ENVI scripts.
+model:
+  type: Pixel Segmentation
+  name: burnmap                    # as in the shipped v1.0.0 files; burnmap is the package name
+  author: UF ASPRS Student Chapter
+  license: null                    # null: the parameter is not passed
+  architecture: "{arch}, mean logit of {members} fold models"   # filled from the export report
+  description:
+    - "Burned area from one pre-fire and one post-fire image (Sentinel-2 L2A or HLS v2.0), layer-stacked in 14 bands: 6 per date (blue, green, red, nir narrow, swir16, swir22), pre-fire first, then the QA band of each date (SCL, Fmask, or any value when there is no QA band)."
+    - "The 14-band raster must have NO data ignore value: ENVI sets every pixel where any band equals it to (0, 0), and the QA bands hold 0 for valid pixels (Fmask 0 = clear). Use int32 or float32 when the dates mix Sentinel-2 (uint16) and HLS (int16, negative values)."
+    - "INPUT_METADATA needs boa_offset_pre and boa_offset_post: 0, or -1000 for Sentinel-2 L2A with processing baseline 04.00 or later."
+    - "INPUT_METADATA needs cloud_mask_pre and cloud_mask_post: scl (Sentinel-2 L2A), fmask (HLS), brightness (no QA band) or none (already masked)."
+    - "Pixels must be 30 m on one north-up grid for both dates (training: WGS 84 / UTM). Average 10 m and 20 m reflectance bands to 30 m by area; resample the QA bands with nearest neighbour, never by average."
+  class_names: [Unburned, Burned]  # class 0, class 1: the order of the postprocessor output
+  # RGB per class; without it ENVI draws Burned green. Burned is Okabe-Ito yellow; ENVI draws the
+  # perimeter in red.
+  class_colors: [[0, 0, 0], [240, 228, 66]]
+  wavelengths: null                # null: not passed. With wavelengths ENVI can select or reorder bands (not tested)
+
+# DeepLearningPixelClassification settings of every envi-run classification.
+classify:
+  runtimes: [CPU, CUDA]            # ENVI's default is CUDA. CPU gives the ONNX Runtime CPU result exactly
+  cuda_device_id: 0
+  enhance_display: false           # true changes the model input
+  visual_rgb: false                # true changes the model input
+  timeout_s: 3600                  # one taskengine call
+
+# envi-run parity: ENVI against ONNX Runtime on the staged dev stacks, canonical pair.
+parity:
+  fires: [pine_gulch, first_point] # keys of data_v1.yaml dev_fires; folder stacks/<split>/<event_id>
+  split: dev
+  boa_offset: 0                    # the stacks hold stored values: the DN offset is already applied
+  cloud_mask: none                 # the stacks are already cloud-masked; their QA bands are 0
+  cpu_max_abs_p: 1.0e-6            # ENVI CPU vs ONNX Runtime CPU, ENVI tile rule (measured: 0)
+  cuda_max_abs_p: 2.0e-2           # ENVI CUDA vs ONNX Runtime CPU, ENVI tile rule
+  cuda_max_flip_fraction: 1.0e-4   # share of observable pixels with another class
+  pipeline_max_abs_p: 1.0e-3       # reference vs training pipeline outside the last tile band
+  pipeline_max_abs_z: 1.0e-4       # model input (standardized), ENVI vs pipeline, every valid pixel
+
+# The ENVI tool: Toolbox task AgniLinePerimeter in envi_task/. `burnmap.envi.deploy` copies
+# these values into burnmap_envi.json next to the task, because ENVI's Python has no YAML reader.
+# Grid size, resampling, threshold and clean-up come from data_v1.yaml (grid.res_m, resampling)
+# and train_v1.yaml (threshold, evaluator); nodata and cloud rules from the preprocessor constants.
+tool:
+  task_name: AgniLinePerimeter
+  display_name: AgniLine Burn Perimeter
+  toolbox_path: /GeoChallenge      # ENVI::AddExtension PATH
+  revision: 1.0.0
+  # The MODEL drop-down list, in this order: ENVI shows the label; the file is installed next to
+  # the task (deploy --model). AgniLine ViT (arm R11) is the default; AgniLine CNN (arm R2) is
+  # the faster model.
+  models:
+    agniline_vit_v1:
+      label: "AgniLine ViT v1.0.0 (more accurate)"
+      file: AgniLine_ViT_v1.0.0.envi.onnx
+    agniline_cnn_v1:
+      label: "AgniLine CNN v1.0.0 (faster)"
+      file: AgniLine_CNN_v1.0.0.envi.onnx
+  default_model: agniline_vit_v1   # MODEL default (a key of models)
+  default_product: s2l2a           # PRE_PRODUCT and POST_PRODUCT default (a key of products)
+  perimeter_decimals: 8            # GeoJSON longitude and latitude decimals (1e-8 deg: about 1 mm)
+  # The product drop-down list, in this order: the tool detects the rest (the input kind, the DN
+  # offset of Level-2A and the QA raster). band_names: accepted names for blue, green, red, nir
+  # (narrow), swir16, swir22, matched case-insensitively against ENVI band names and file-name
+  # tokens. family: the two dates must have one family (HLS S30 with HLS L30 is accepted, as in
+  # training). boa_offset: auto (the tool finds it) or the DN offset of the product. qa: the QA
+  # layer type that the product needs (scl or fmask).
+  products:
+    hls_s30:
+      label: "Sentinel-2 HLS"
+      family: hls
+      band_names: [[B02], [B03], [B04], [B8A], [B11], [B12]]
+      boa_offset: 0                # HLS v2.0 has no offset
+      qa: fmask
+    s2l2a:
+      label: "Sentinel-2 Level-2A"
+      family: s2l2a
+      band_names: [[B02, B2], [B03, B3], [B04, B4], [B8A], [B11], [B12]]
+      boa_offset: auto             # metadata, then the data rule (offset_rule)
+      qa: scl
+    hls_l30:
+      label: "Landsat HLS"         # HLS v2.0 L30 only (Landsat Collection 2 is refused)
+      family: hls
+      band_names: [[B02], [B03], [B04], [B05], [B06], [B07]]
+      boa_offset: 0                # HLS v2.0 has no offset
+      qa: fmask
+  # The data rule of the BOA offset: p1 of blue DN on valid QA-clear pixels.
+  offset_rule:
+    no_offset_max_dn: 800          # p1 <= 800: offset 0
+    offset_range_dn: [1000, 1500]  # p1 in this range: offset -1000; any other p1: no decision
+    # date_check only cross-checks the data rule: it can stop the run, never set the offset.
+    date_check: "2022-01-25"       # from this date Sentinel-2 L2A has the -1000 offset
+  reflectance_p99_max: 2.0         # a float raster with valid p99 <= 2 is reflectance (unitless)
+  reproject:
+    subgrid_k: 6                   # nearest at grid.res_m / 6 (5 m), then the area average
+    densify_points: 200            # points per footprint edge
+  # The Advanced tab.
+  advanced:
+    boa_offsets: [Automatic, "0", "-1000"]   # PRE_BOA_OFFSET, POST_BOA_OFFSET (DN)
+    cloud_masks:                   # CLOUD_MASK: label -> preprocessor rule (null: Automatic)
+      Automatic: null
+      "Bright-pixel rule": brightness
+      "None (already masked)": none
+    tile_blends:                   # TILE_BLEND: label -> tile blend method (inference_v1.yaml)
+      "Two-pass blend": c2e
+      "Single pass (faster; differs from the shipped result)": none
+    save_model_input: false        # SAVE_MODEL_INPUT default
+  # Fallback when no band name matches: the band whose centre wavelength (micrometres) lies in
+  # the range of the role, nearest to the range centre (NASA HLS ranges).
+  wavelength_um:
+    blue: [0.45, 0.51]
+    green: [0.53, 0.59]
+    red: [0.64, 0.67]
+    nir: [0.85, 0.88]
+    swir16: [1.57, 1.65]
+    swir22: [2.11, 2.29]
+  dn_nodata_out: 0                 # DN of a 30 m pixel with no valid source pixel (preprocessor nodata)
+  qa_fill: 0                       # QA band value for a date without a QA raster (not read: brightness)
+
+# Files that envi-run and the ENVI tool write. The tool uses p_burned_nodata in its probability
+# raster and class_nodata in its classification raster (value and nodata tag at no observation).
+output:
+  p_burned_nodata: -1.0            # p_burned_<runtime>.tif value and nodata tag at nodata pixels (outside [0, 1])
+  class_nodata: 255                # tool classification (uint8): not a class value (0 Unburned, 1 Burned)
+  # Output metadata of the tool. ENVI shows it from a <stem>.hdr sidecar next to each raster; GDAL
+  # from the band description and <name>.tif.aux.xml.
+  band_names:                      # band name of each raster (ENVI band names, GDAL band description)
+    classification: Burn Class
+    probability: Burned Probability
+  probability_colormap: viridis    # matplotlib name; deploy writes its 256 RGB entries as the ENVI colour table of the probability (colour-blind safe; its high end is yellow like Burned)
+  probability_stretch: [0.0, 1.0]  # ENVI default stretch of the probability: linear, p (unitless) from 0 to 1
+  producer: "UF ASPRS Student Chapter, NV5 GeoAI Challenge 2026"   # producer item of every output

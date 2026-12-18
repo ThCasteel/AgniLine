@@ -1,0 +1,2 @@
+# Fraction of the main AdamW learning rate for pretrained weights in the final block.
+last_block_lr_scale: 0.1

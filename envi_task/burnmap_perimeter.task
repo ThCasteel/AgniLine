@@ -1,0 +1,244 @@
+{
+  "name": "@TASK_NAME@",
+  "base_class": "ENVIAbortableTaskFromProcedure",
+  "routine": "burnmap_perimeter",
+  "display_name": "@DISPLAY_NAME@",
+  "description": "This task maps the burned area between one pre-fire date and one post-fire date with an AgniLine model. For each date, select the product (@PRODUCT_LABELS@) and its rasters. The task finds the input kind, the six bands, the DN offset and the QA layer of each date itself. It converts rasters in another coordinate system to a grid in WGS 84 / UTM north. It averages the bands to a @RES_M@ m grid, runs Deep Learning Pixel Classification, removes small regions and holes, and writes the classification and the burn probability (Cloud Optimized GeoTIFF) and the burn perimeter (GeoPackage and GeoJSON). The output metadata records what the task found and each Advanced option.",
+  "schema": "envitask_3.3",
+  "revision": "@REVISION@",
+  "tags": [
+    "ENVI",
+    "Deep Learning",
+    "Wildfire"
+  ],
+  "parameters": [
+    {
+      "name": "PRE_RASTERS",
+      "display_name": "Pre-fire Rasters",
+      "type": "ENVIRasterArray",
+      "dimensions": "[*]",
+      "direction": "input",
+      "required": true,
+      "description": "Specify one or more rasters of the pre-fire date: for example a Sentinel-2 L2A product opened by MTD_MSIL2A.xml, the band files of a product, a GeoChallenge GeoTIFF, or the single-band HLS files. Together they must hold the blue, green, red, narrow near-infrared and both shortwave-infrared bands. The order of the rasters is free: when two rasters have a band for the same role, the task uses the band with the smaller pixel size. All bands of the date come from one scene: the tile and the time of the first raster (from its file name, or from the name of its .SAFE folder). The task does not use a raster of another tile or time, and it writes a warning. It makes no mosaic of tiles. The bands can hold the product DN or reflectance (for example from Radiometric Calibration); the task finds the DN offset itself. A raster in the WGS 84 / UTM north zone of the grid (EPSG:@UTM_EPSG_MIN@ to EPSG:@UTM_EPSG_MAX@) is used without reprojection: its bands are only averaged to the grid. WGS 84 / UTM south of that zone gets the UTM north code (northing - 10,000,000 m), also without reprojection. The task converts other map projections to UTM north: nearest neighbour on a @SUBGRID_M@ m sub-grid, then the area average. A raster without an EPSG code is accepted when the GeoTIFF keys of its file are WGS 84 / UTM north or south. A rotated raster and a raster without a map projection are not accepted. A band named SCL or Fmask in these rasters is the QA layer of the date (see Pre-fire QA Raster)."
+    },
+    {
+      "name": "PRE_PRODUCT",
+      "display_name": "Pre-fire Product",
+      "type": "String",
+      "direction": "input",
+      "required": true,
+      "default": "@DEFAULT_PRODUCT@",
+      "choice_list": "@PRODUCTS@",
+      "description": "Specify the product of the pre-fire rasters. @PRODUCT_NOTES@ The task finds the input kind, the DN offset and the QA layer itself. It stops with a message when the rasters look like another product (the message names the product to set), and when the products of the two dates do not fit together. The two dates can have @PRODUCT_GROUPS@ (as in training). In a script, set the label as the list shows it."
+    },
+    {
+      "name": "PRE_QA_RASTER",
+      "display_name": "Pre-fire QA Raster",
+      "type": "ENVIRaster",
+      "direction": "input",
+      "required": false,
+      "description": "Empty: found in the input. The task looks for the QA layer of the pre-fire date: a band named SCL or Fmask in the pre-fire rasters, the scene classification of a Sentinel-2 product opened by MTD_MSIL2A.xml, or a file with the same tile and time next to the rasters (<tile>_<time>_SCL_20m.tif, or <granule>.Fmask.tif of HLS). When it finds two or more, it stops and lists them. Specify a raster here to use it in place of what the task finds: the Sentinel-2 scene classification (SCL), the HLS Fmask, or a raster with one band named SCL or Fmask. The type of the QA layer must be the type of the product (@PRODUCT_QA@). Without a QA layer, the task masks bright pixels as cloud, and this also removes bright ground. The output metadata names the QA layer that the task used."
+    },
+    {
+      "name": "POST_RASTERS",
+      "display_name": "Post-fire Rasters",
+      "type": "ENVIRasterArray",
+      "dimensions": "[*]",
+      "direction": "input",
+      "required": true,
+      "description": "Specify one or more rasters of the post-fire date: for example a Sentinel-2 L2A product opened by MTD_MSIL2A.xml, the band files of a product, a GeoChallenge GeoTIFF, or the single-band HLS files. Together they must hold the blue, green, red, narrow near-infrared and both shortwave-infrared bands. The order of the rasters is free: when two rasters have a band for the same role, the task uses the band with the smaller pixel size. All bands of the date come from one scene: the tile and the time of the first raster (from its file name, or from the name of its .SAFE folder). The task does not use a raster of another tile or time, and it writes a warning. It makes no mosaic of tiles. The bands can hold the product DN or reflectance (for example from Radiometric Calibration); the task finds the DN offset itself. A raster in the WGS 84 / UTM north zone of the grid (EPSG:@UTM_EPSG_MIN@ to EPSG:@UTM_EPSG_MAX@) is used without reprojection: its bands are only averaged to the grid. WGS 84 / UTM south of that zone gets the UTM north code (northing - 10,000,000 m), also without reprojection. The task converts other map projections to UTM north: nearest neighbour on a @SUBGRID_M@ m sub-grid, then the area average. A raster without an EPSG code is accepted when the GeoTIFF keys of its file are WGS 84 / UTM north or south. A rotated raster and a raster without a map projection are not accepted. The post-fire rasters can have another coordinate system than the pre-fire rasters. A band named SCL or Fmask in these rasters is the QA layer of the date (see Post-fire QA Raster)."
+    },
+    {
+      "name": "POST_PRODUCT",
+      "display_name": "Post-fire Product",
+      "type": "String",
+      "direction": "input",
+      "required": true,
+      "default": "@DEFAULT_PRODUCT@",
+      "choice_list": "@PRODUCTS@",
+      "description": "Specify the product of the post-fire rasters. @PRODUCT_NOTES@ The task finds the input kind, the DN offset and the QA layer itself. It stops with a message when the rasters look like another product (the message names the product to set), and when the products of the two dates do not fit together. The two dates can have @PRODUCT_GROUPS@ (as in training). In a script, set the label as the list shows it."
+    },
+    {
+      "name": "POST_QA_RASTER",
+      "display_name": "Post-fire QA Raster",
+      "type": "ENVIRaster",
+      "direction": "input",
+      "required": false,
+      "description": "Empty: found in the input. The task looks for the QA layer of the post-fire date: a band named SCL or Fmask in the post-fire rasters, the scene classification of a Sentinel-2 product opened by MTD_MSIL2A.xml, or a file with the same tile and time next to the rasters (<tile>_<time>_SCL_20m.tif, or <granule>.Fmask.tif of HLS). When it finds two or more, it stops and lists them. Specify a raster here to use it in place of what the task finds: the Sentinel-2 scene classification (SCL), the HLS Fmask, or a raster with one band named SCL or Fmask. The type of the QA layer must be the type of the product (@PRODUCT_QA@). Without a QA layer, the task masks bright pixels as cloud, and this also removes bright ground. The output metadata names the QA layer that the task used."
+    },
+    {
+      "name": "MODEL",
+      "display_name": "Model",
+      "type": "String",
+      "direction": "input",
+      "required": true,
+      "default": "@DEFAULT_MODEL@",
+      "choice_list": "@MODELS@",
+      "description": "Select the AgniLine model. The list shows the models that are installed with this tool. The model file (.envi.onnx) is in the folder of the task. In a script, set the label as the list shows it. When INPUT_MODEL is set, the task ignores MODEL."
+    },
+    {
+      "name": "INPUT_MODEL",
+      "display_name": "Model File",
+      "type": "ENVIDeepLearningOnnxModel",
+      "options": {
+        "filter": "pixel_segmentation"
+      },
+      "direction": "input",
+      "required": false,
+      "description": "For scripts only: the dialog does not show this parameter. Specify an AgniLine model file (.envi.onnx) to use in place of the installed model. When INPUT_MODEL is set, the task ignores MODEL. The model must have a tile of @TILE_PX@ x @TILE_PX@ pixels and a tile overlap of @TILE_OVERLAP_PX@ pixels, as the installed models. The task pads the model input for these values, and it stops before the work starts if the model has other values."
+    },
+    {
+      "name": "RUNTIME",
+      "display_name": "Processing Runtime",
+      "type": "String",
+      "direction": "input",
+      "required": false,
+      "default": "CUDA",
+      "choice_list": [
+        "CUDA",
+        "CPU"
+      ],
+      "description": "Specify CUDA to run the model on an NVIDIA GPU, or CPU to run it on the processor. CPU is slower."
+    },
+    {
+      "name": "CUDA_DEVICE_ID",
+      "display_name": "CUDA Device ID",
+      "type": "UInt",
+      "direction": "input",
+      "required": false,
+      "default": "@CUDA_DEVICE_ID@",
+      "description": "Specify the NVIDIA GPU that runs the model when Processing Runtime is CUDA (0 is the first GPU). The task stops before the work starts when this computer has no GPU with this ID. The task does not use it for CPU."
+    },
+    {
+      "name": "PRE_BOA_OFFSET",
+      "display_name": "Pre-fire BOA Offset",
+      "type": "String",
+      "direction": "input",
+      "required": false,
+      "default": "@DEFAULT_BOA_OFFSET@",
+      "choice_list": "@BOA_OFFSETS@",
+      "description": "Automatic: the products @FIXED_OFFSETS@ (HLS v2.0 has no offset); the data rule below can only stop the run, when it gives another offset. For @AUTO_OFFSET_PRODUCTS@, the task finds the DN offset of the pre-fire bands. It reads the metadata (the ENVI reflectance offset, the GeoTIFF items BOA_OFFSET and PROCESSING_BASELINE, MTD_MSIL2A.xml, the processing baseline Nxxyy of the product name, the GeoChallenge layout) and the data (the 1st percentile of the blue DN on clear pixels: @NO_OFFSET_MAX_DN@ DN or less gives 0, @OFFSET_RANGE_DN@ DN gives -1000). Bands that already hold reflectance or a DN below 0 have the offset applied: 0. When these disagree, or when nothing decides, the task stops and asks for this option. When only the data decide, the acquisition date must agree (Sentinel-2 L2A products from @DATE_CHECK@ have the offset -1000), else the task stops. 0 or -1000 sets the offset (DN, added before the scale); the data rule still runs, and the task writes a warning when it gives the other value. The output metadata records the offset and its source. This option applies to the pre-fire rasters only."
+    },
+    {
+      "name": "POST_BOA_OFFSET",
+      "display_name": "Post-fire BOA Offset",
+      "type": "String",
+      "direction": "input",
+      "required": false,
+      "default": "@DEFAULT_BOA_OFFSET@",
+      "choice_list": "@BOA_OFFSETS@",
+      "description": "Automatic: the products @FIXED_OFFSETS@ (HLS v2.0 has no offset); the data rule below can only stop the run, when it gives another offset. For @AUTO_OFFSET_PRODUCTS@, the task finds the DN offset of the post-fire bands. It reads the metadata (the ENVI reflectance offset, the GeoTIFF items BOA_OFFSET and PROCESSING_BASELINE, MTD_MSIL2A.xml, the processing baseline Nxxyy of the product name, the GeoChallenge layout) and the data (the 1st percentile of the blue DN on clear pixels: @NO_OFFSET_MAX_DN@ DN or less gives 0, @OFFSET_RANGE_DN@ DN gives -1000). Bands that already hold reflectance or a DN below 0 have the offset applied: 0. When these disagree, or when nothing decides, the task stops and asks for this option. When only the data decide, the acquisition date must agree (Sentinel-2 L2A products from @DATE_CHECK@ have the offset -1000), else the task stops. 0 or -1000 sets the offset (DN, added before the scale); the data rule still runs, and the task writes a warning when it gives the other value. The output metadata records the offset and its source. This option applies to the post-fire rasters only."
+    },
+    {
+      "name": "CLOUD_MASK",
+      "display_name": "Cloud Mask",
+      "type": "String",
+      "direction": "input",
+      "required": false,
+      "default": "@DEFAULT_CLOUD_MASK@",
+      "choice_list": "@CLOUD_MASKS@",
+      "description": "Automatic: the task uses the QA layer of each date (the Sentinel-2 SCL or the HLS Fmask) and, for a date without one, the bright-pixel rule. Bright-pixel rule: the task masks bright pixels as cloud on both dates and uses no QA layer; this also removes bright ground. None (already masked): the task masks no pixel; use it only for rasters whose clouds are already nodata. The option applies to both dates. The output metadata records the rule of each date."
+    },
+    {
+      "name": "TARGET_EPSG",
+      "display_name": "Target UTM Zone (EPSG)",
+      "type": "UInt",
+      "direction": "input",
+      "required": false,
+      "default": "@TARGET_EPSG_DEFAULT@",
+      "description": "0 (automatic): the grid is in the UTM zone of the inputs. When the inputs have no UTM zone, or two zones, it is in the zone of the centre of the area of both dates. Else specify a WGS 84 / UTM north code (EPSG:@UTM_EPSG_MIN@ to EPSG:@UTM_EPSG_MAX@): the outputs are then on a grid in that zone. Each raster in another zone, also a UTM north raster, is then resampled (nearest neighbour on a @SUBGRID_M@ m sub-grid, then the area average), so the result can differ from a run without this option."
+    },
+    {
+      "name": "TILE_BLEND",
+      "display_name": "Tile Blend",
+      "type": "String",
+      "direction": "input",
+      "required": false,
+      "default": "@DEFAULT_TILE_BLEND@",
+      "choice_list": "@TILE_BLENDS@",
+      "description": "Two-pass blend (the default; the shipped results use it): the model runs twice, the second time on tiles moved by half a tile, and the task blends the two results. Single pass: the model runs once. This is about 2 times faster, but the result differs from the shipped result near the tile edges. The output metadata records the option."
+    },
+    {
+      "name": "SAVE_MODEL_INPUT",
+      "display_name": "Save Model Input",
+      "type": "Bool",
+      "direction": "input",
+      "required": false,
+      "default": "@SAVE_MODEL_INPUT@",
+      "description": "Set it to keep the model input of the first model pass as a Cloud Optimized GeoTIFF next to the classification raster: <classification name>_input.tif. It has 14 int32 bands with their band names (the six pre-fire and the six post-fire bands in DN, then the two QA bands) on the grid, with the tile pad at the bottom and the right. The file must not exist."
+    },
+    {
+      "name": "OUTPUT_CLASSIFICATION_URI",
+      "display_name": "Output Classification Raster",
+      "type": "ENVIURI",
+      "direction": "input",
+      "required": false,
+      "auto_extension": ".tif",
+      "fold_case": true,
+      "is_temporary": true,
+      "description": "Specify the path and file name of the classification raster (Cloud Optimized GeoTIFF). If you do not specify it, a temporary file is made."
+    },
+    {
+      "name": "OUTPUT_CLASSIFICATION",
+      "keyword": "OUTPUT_CLASSIFICATION_OBJ",
+      "display_name": "Output Classification Raster",
+      "type": "ENVIRaster",
+      "direction": "output",
+      "required": true,
+      "uri_param": "OUTPUT_CLASSIFICATION_URI",
+      "description": "This is a reference to the classification raster: a Cloud Optimized GeoTIFF of type byte on a @RES_M@ m grid in WGS 84 / UTM north: the UTM zone of the input rasters, or the Target UTM Zone of the Advanced options. @CLASSES@. @CLASS_NODATA@ is no observation (no data on a date, or cloud). The file gives @CLASS_NODATA@ as its nodata value."
+    },
+    {
+      "name": "OUTPUT_PROBABILITY_URI",
+      "display_name": "Output Burn Probability Raster",
+      "type": "ENVIURI",
+      "direction": "input",
+      "required": false,
+      "auto_extension": ".tif",
+      "fold_case": true,
+      "is_temporary": true,
+      "description": "Specify the path and file name of the burn probability raster (Cloud Optimized GeoTIFF). If you do not specify it, a temporary file is made."
+    },
+    {
+      "name": "OUTPUT_PROBABILITY",
+      "keyword": "OUTPUT_PROBABILITY_OBJ",
+      "display_name": "Output Burn Probability Raster",
+      "type": "ENVIRaster",
+      "direction": "output",
+      "required": true,
+      "uri_param": "OUTPUT_PROBABILITY_URI",
+      "description": "This is a reference to the burn probability raster: a Cloud Optimized GeoTIFF of type float on the grid of the classification raster. Values go from 0 to 1 (unitless). @PROBABILITY_NODATA@ is no observation. The file gives @PROBABILITY_NODATA@ as its nodata value."
+    },
+    {
+      "name": "OUTPUT_PERIMETER_URI",
+      "display_name": "Output Burn Perimeter (GeoPackage)",
+      "type": "ENVIURI",
+      "direction": "input",
+      "required": false,
+      "auto_extension": ".gpkg",
+      "fold_case": true,
+      "is_temporary": true,
+      "description": "Specify the path and file name of the burn perimeter as a GeoPackage (.gpkg). The file name must end in .gpkg. If you do not specify it, the task writes the GeoPackage to a temporary file and deletes it at the end of the run, because no output gives the name of that file. The GeoPackage has one layer, \"@GPKG_LAYER@\", with one polygon feature for each burned region. Coordinates are metres (easting, northing) in the WGS 84 / UTM north coordinate system of the grid (EPSG:@UTM_EPSG_MIN@ to EPSG:@UTM_EPSG_MAX@). The polygons follow the pixel edges of the classification raster, simplified with the Douglas-Peucker method at @SIMPLIFY_M@ m in that coordinate system (as the evaluation of the model does it). The simplification keeps the topology of the polygons: it adds no crossing or contact between rings, and no ring moves over another ring. Each feature has the fields class_name, area_m2 (the geodesic area on the WGS 84 ellipsoid of the simplified polygon, in square metres) and pixels (the number of burned pixels of the region). If no pixel is burned, the layer has no features. ENVI does not display this file after the run. It displays the GeoJSON file (OUTPUT_PERIMETER_GEOJSON_URI), which has the same polygons in the same order."
+    },
+    {
+      "name": "OUTPUT_PERIMETER",
+      "keyword": "OUTPUT_PERIMETER_OBJ",
+      "display_name": "Output Burn Perimeter",
+      "type": "ENVIVector",
+      "direction": "output",
+      "required": true,
+      "description": "This is a reference to the burn perimeter as ENVI opens it from the GeoJSON file (OUTPUT_PERIMETER_GEOJSON_URI): the polygons of the GeoPackage (OUTPUT_PERIMETER_URI), in the same order, as WGS 84 longitude and latitude. It is not the GeoPackage, because ENVI opens a GeoPackage only through a temporary file of its session. If no pixel is burned, this output is not set, because ENVI cannot open a GeoJSON file without features. The task writes the GeoPackage and the GeoJSON file in both cases."
+    },
+    {
+      "name": "OUTPUT_PERIMETER_GEOJSON_URI",
+      "display_name": "Output Burn Perimeter (GeoJSON)",
+      "type": "ENVIURI",
+      "direction": "input",
+      "required": false,
+      "auto_extension": ".geojson",
+      "fold_case": true,
+      "is_temporary": true,
+      "description": "Specify the path and file name of the burn perimeter as GeoJSON (RFC 7946, .geojson). The file name must end in .geojson. If you do not specify it, the task writes a temporary file, and the output OUTPUT_PERIMETER gives its name. If no pixel is burned, OUTPUT_PERIMETER is not set, and the task deletes that temporary file at the end of the run. The file has the polygons of the GeoPackage (OUTPUT_PERIMETER_URI), in the same order, as WGS 84 longitude and latitude in degrees with @PERIMETER_DECIMALS@ decimals. Each feature has the properties class_name, area_m2 (the geodesic area on the WGS 84 ellipsoid of the simplified polygon, in square metres) and pixels (the number of burned pixels of the region). If no pixel is burned, the file has no features. The output OUTPUT_PERIMETER is this file as ENVI opens it. After a run from the task dialog with burned pixels, ENVI displays it."
+    }
+  ]
+}

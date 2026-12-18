@@ -1,0 +1,119 @@
+
+                        <!DOCTYPE html>
+                        <html lang="en">
+                        <head>
+                            <meta charset="UTF-8">
+                            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+							<style>
+								body {
+									background-color: white; /* Ensure the iframe has a white background */
+								}
+
+								
+							</style>
+                        </head>
+                        <body>
+                            <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      background-color: #3C4B7E;
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+
+    th {
+      background-color: #C3B481;
+      color: #153D64;
+      padding: 10px 12px;
+      text-align: center;
+      font-size: 14px;
+      border: 1px solid #a89c6e;
+    }
+
+    td {
+      padding: 10px 12px;
+      text-align: center;
+      font-size: 13px;
+      border: 1px solid #ccc;
+    }
+
+    td.value-cell {
+      background-color: #FFFFFF;
+      color: #153D64;
+      text-align: left;
+    }
+
+    tr:nth-child(odd) td.method-cell {
+      background-color: #4a5a90;
+      color: #ffffff;
+      text-align: left;
+    }
+
+    tr:nth-child(even) td.method-cell {
+      background-color: #3C4B7E;
+      color: #ffffff;
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
+  <table>
+    <thead>
+      <tr>
+        <th></th>
+        <th>Value</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="method-cell">Pre-fire raster</td>
+        <td class="value-cell">FirstPoint_PreFire_02_20260206.tif</td>
+      </tr>
+      <tr>
+        <td class="method-cell">Post-fire raster</td>
+        <td class="value-cell">FirstPoint_PostFire_02_20260221.tif</td>
+      </tr>
+      <tr>
+        <td class="method-cell">Image source</td>
+        <td class="value-cell">Sentinel-2 Level-2A of 2026-02-06 and 2026-02-21; 10 bands, 701 × 701 pixels of 20 m, WGS 84 / UTM zone 17N; supplied by the challenge</td>
+      </tr>
+      <tr>
+        <td class="method-cell">Parameters</td>
+        <td class="value-cell">The default values of the tool: product Sentinel-2 Level-2A for both dates, model AgniLine ViT. With no NVIDIA GPU: Processing Runtime CPU in the Advanced tab</td>
+      </tr>
+      <tr>
+        <td class="method-cell">Output files</td>
+        <td class="value-cell">Burned area and burn probability (GeoTIFF, 30 m), burn perimeter (GeoPackage and GeoJSON)</td>
+      </tr>
+      <tr>
+        <td class="method-cell">Expected result</td>
+        <td class="value-cell">3 polygons, 26,183 burned pixels, 2,358 ha (5,828 acres)</td>
+      </tr>
+      <tr>
+        <td class="method-cell">Run time</td>
+        <td class="value-cell">1 minute on the GPU, 5 to 6 minutes on the CPU</td>
+      </tr>
+      <tr>
+        <td class="method-cell">Same run with AgniLine CNN</td>
+        <td class="value-cell">3 polygons, 23,387 burned pixels (23,386 on the GPU), about 2,106 ha (5,205 acres); about 30 seconds</td>
+      </tr>
+    </tbody>
+  </table>
+</body>
+</html>
+
+							<script>
+                            	
+							</script>
+                        </body>
+                        </html>
+                    

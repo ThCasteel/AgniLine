@@ -1,0 +1,149 @@
+
+                        <!DOCTYPE html>
+                        <html lang="en">
+                        <head>
+                            <meta charset="UTF-8">
+                            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+							<style>
+								body {
+									background-color: white; /* Ensure the iframe has a white background */
+								}
+
+								
+							</style>
+                        </head>
+                        <body>
+                            <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      background-color: #3C4B7E;
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+
+    th {
+      background-color: #C3B481;
+      color: #153D64;
+      padding: 10px 12px;
+      text-align: center;
+      font-size: 14px;
+      border: 1px solid #a89c6e;
+    }
+
+    td {
+      padding: 10px 12px;
+      text-align: center;
+      font-size: 13px;
+      border: 1px solid #ccc;
+    }
+
+    td.method-cell {
+      background-color: inherit;
+      color: inherit;
+      text-align: left;
+    }
+
+    td.value-cell {
+      background-color: #FFFFFF;
+      color: #153D64;
+    }
+
+    tr:nth-child(odd) td.method-cell {
+      background-color: #4a5a90;
+      color: #ffffff;
+    }
+
+    tr:nth-child(even) td.method-cell {
+      background-color: #3C4B7E;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <table>
+    <thead>
+      <tr>
+        <th>Method</th>
+        <th>Mean IoU ↑</th>
+        <th>Median IoU ↑</th>
+        <th>Mean ASSD (m) ↓</th>
+        <th>Median ASSD (m) ↓</th>
+        <th>Fires missed completely (of 398) ↓</th>
+        <th>No-fire scenes with a false burn (of 248) ↓</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="method-cell">AgniLine ViT v1.0.0 (default, more accurate)</td>
+        <td class="value-cell">0.870</td>
+        <td class="value-cell">0.971</td>
+        <td class="value-cell">579</td>
+        <td class="value-cell">53</td>
+        <td class="value-cell">7</td>
+        <td class="value-cell">2</td>
+      </tr>
+      <tr>
+        <td class="method-cell">AgniLine CNN v1.0.0 (faster)</td>
+        <td class="value-cell">0.845</td>
+        <td class="value-cell">0.961</td>
+        <td class="value-cell">685</td>
+        <td class="value-cell">66</td>
+        <td class="value-cell">2</td>
+        <td class="value-cell">18</td>
+      </tr>
+      <tr>
+        <td class="method-cell">Blue Marble (ready-made model)</td>
+        <td class="value-cell">0.741</td>
+        <td class="value-cell">0.883</td>
+        <td class="value-cell">1,175</td>
+        <td class="value-cell">505</td>
+        <td class="value-cell">14</td>
+        <td class="value-cell">211</td>
+      </tr>
+      <tr>
+        <td class="method-cell">dNBR with Otsu threshold</td>
+        <td class="value-cell">0.417</td>
+        <td class="value-cell">0.386</td>
+        <td class="value-cell">3,596</td>
+        <td class="value-cell">3,293</td>
+        <td class="value-cell">24</td>
+        <td class="value-cell">244</td>
+      </tr>
+      <tr>
+        <td class="method-cell">dNBR</td>
+        <td class="value-cell">0.400</td>
+        <td class="value-cell">0.327</td>
+        <td class="value-cell">4,287</td>
+        <td class="value-cell">5,021</td>
+        <td class="value-cell">0</td>
+        <td class="value-cell">223</td>
+      </tr>
+      <tr>
+        <td class="method-cell">RBR</td>
+        <td class="value-cell">0.391</td>
+        <td class="value-cell">0.318</td>
+        <td class="value-cell">4,371</td>
+        <td class="value-cell">4,969</td>
+        <td class="value-cell">0</td>
+        <td class="value-cell">227</td>
+      </tr>
+    </tbody>
+  </table>
+</body>
+</html>
+
+							<script>
+                            	
+							</script>
+                        </body>
+                        </html>
+                    

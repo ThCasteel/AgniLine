@@ -1,0 +1,107 @@
+# configs/fuel_v1.yaml — fuel-group labels from LANDFIRE FBFM40. The layer is a training target
+# only: it is never a model input and never a run-time input. A `null` sha256 is not pinned.
+version: v1
+root: fuel                         # sub-root under the data root: fuel/<Event_ID>/fuel_fbfm40.tif
+file: fuel_fbfm40.tif
+meta: meta.json                    # LANDFIRE version, source hash, grid
+log: fuel_log_v1.csv               # one row per event without coverage or without a valid version
+dtype: uint8
+nodata: 255                        # ignore: LANDFIRE fill, outside the AOI
+resampling: nearest                # class layer: never average
+source_fill: -9999                 # LANDFIRE "Fill-NoData" value inside the raster
+source_nodata: 32767               # GeoTIFF nodata tag of the CONUS files (LF2016 read 2026-11-23); also fill
+
+# Class value -> group name. Code lists are FBFM40 codes. The burnable ranges are checked against
+# the FBFM40 data dictionary before staging; a code in no list is 255.
+# Checked 2026-11-23 against the LF 2025 attribute table (landfire.gov/sites/default/files/CSV/
+# LF2025/LF2025_FBFM40.csv; the same 1,913-byte CSV is in the LF 2016, 2022, 2023 and 2024
+# archives): VALUE -9999 Fill-NoData; NB1-NB3 91-93; NB8 98; NB9 99; GR1-GR9 101-109; GS1-GS4
+# 121-124; SH1-SH9 141-149; TU1-TU5 161-165; TL1-TL9 181-189; SB1-SB4 201-204. No other value.
+classes: {0: non_burnable, 1: agriculture, 2: grass, 3: grass_shrub_and_shrub, 4: timber_and_slash}
+groups:
+  non_burnable: [91, 92, 98, 99]   # NB1 urban, NB2 snow and ice, NB8 water, NB9 barren
+  agriculture: [93]                # NB3; its own class: crops burn
+  grass: [101, 102, 103, 104, 105, 106, 107, 108, 109]                        # GR1-GR9
+  grass_shrub_and_shrub: [121, 122, 123, 124, 141, 142, 143, 144, 145, 146, 147, 148, 149]   # GS1-GS4, SH1-SH9
+  timber_and_slash: [161, 162, 163, 164, 165, 181, 182, 183, 184, 185, 186, 187, 188, 189, 201, 202, 203, 204]   # TU1-TU5, TL1-TL9, SB1-SB4
+
+# LANDFIRE versions: a list of {name, year, url, sha256}. Rule: the newest version whose year is
+# before the ignition year of a fire (for a no-fire scene: before the year of its pre image). A
+# version of the fire year already holds the burn. No valid version: no file, one log row.
+# Sources checked 2026-11-23 (landfire.gov/data/FullExtentDownloads; HTTP HEAD; README and
+# metadata inside each archive, read by byte range). Each archive holds one int16 GeoTIFF in
+# LANDFIRE CONUS Albers (NAD83, parallels 29.5/45.5, origin 23 N 96 W), 30 m, with a 90 km buffer
+# into Canada and Mexico. LF2016 header, read 2026-11-23: EPSG:5070 (pyproj), 154,208 x 97,284 px,
+# origin (-2,362,425 m, 3,177,435 m), tiles 128 x 128, LZW, nodata tag 32767; -9999 outside CONUS.
+# (The metadata row and column counts, 20,729 and 24,853, do not describe this grid.) Zip members
+# are deflated, so a window cannot be read from the archive in place: extract the .tif first.
+# LF 2019 (2.1.0) and LF 2020 (2.2.0) are archived ("available by request") and not listed.
+# `disturbance_end`: the last day of disturbance in the version (metadata: "disturbances that
+# occurred after the end of the <year> fiscal year are not accounted for"). LF 2016 Remap states
+# "circa 2016 ground conditions" only, so its end is set to the end of the calendar year.
+# `path` is under the data root; `bytes` is the archive size; `sha256` is of the extracted .tif.
+versions:
+  - name: LF2016
+    lf_version: 2.0.0
+    year: 2016
+    disturbance_end: "2016-12-31"
+    url: https://landfire.gov/data-downloads/CONUS_LF2016/LF2016_FBFM40_CONUS.zip
+    bytes: 3114427722
+    member: LF2016_FBFM40_CONUS/Tif/LF2016_FBFM40_CONUS.tif
+    path: raw/landfire/LF2016_FBFM40_CONUS.tif
+    # Downloaded 2026-11-23: archive 3,114,427,722 bytes, SHA-256
+    # 00251ebcba466b6623872d67132b33d1bcd46da82cbbbb8672e7f2734ec7d161; .tif 2,399,018,376 bytes.
+    sha256: d800d4fc2fc5e7c7560b4389bfd93e5a0086b309e38e4cd4c9c137a262281b0a
+  - name: LF2022
+    lf_version: 2.3.0
+    year: 2022
+    disturbance_end: "2022-09-30"
+    url: https://landfire.gov/data-downloads/CONUS_LF2022/LF2022_FBFM40_CONUS.zip
+    bytes: 3367209310
+    member: LF2022_FBFM40_CONUS/Tif/LF2022_FBFM40_CONUS.tif
+    path: raw/landfire/LF2022_FBFM40_CONUS.tif
+    sha256: null
+  - name: LF2023
+    lf_version: 2.4.0
+    year: 2023
+    disturbance_end: "2023-09-30"
+    url: https://landfire.gov/data-downloads/CONUS_LF2023/LF2023_FBFM40_CONUS.zip
+    bytes: 3344785355
+    member: LF2023_FBFM40_CONUS/Tif/LF2023_FBFM40_CONUS.tif
+    path: raw/landfire/LF2023_FBFM40_CONUS.tif
+    sha256: null
+  - name: LF2024
+    lf_version: 2.5.0
+    year: 2024
+    disturbance_end: "2024-09-30"
+    url: https://landfire.gov/data-downloads/CONUS_LF2024/LF2024_FBFM40_CONUS.zip
+    bytes: 3358372323
+    member: LF2024_FBFM40_CONUS/Tif/LF2024_FBFM40_CONUS.tif
+    path: raw/landfire/LF2024_FBFM40_CONUS.tif
+    sha256: null
+  - name: LF2025
+    lf_version: 2.6.0
+    year: 2025
+    disturbance_end: "2025-09-30"
+    url: https://landfire.gov/data-downloads/CONUS_LF2025/LF2025_FBFM40_CONUS.zip
+    bytes: 3369994885
+    member: LF2025_FBFM40_CONUS/Tif/LF2025_FBFM40_CONUS.tif
+    path: raw/landfire/LF2025_FBFM40_CONUS.tif
+    sha256: null
+
+# The date a version must precede (burnmap.data.fuel). Fire: the MTBS ignition date
+# (dates/event_dates_v1.parquet; First Point: data_v1.yaml dev_fires). No-fire scene: the
+# pre_near day in its stack meta.json; before staging, the first day of the pre_near window
+# (t0 + data_v1.yaml roles.pre_near window start), which is never later than the image day.
+window_margin_px: 2               # source pixels read around the event footprint before the warp
+
+# No-GPU check: the share of baseline commission on water and non-burnable land. Below this
+# share the fuel head can move ASSD only a little.
+# Water = the QA water bit of the post image (SCL 6 or MNDWI > 0) or `water_codes`. Go share =
+# water + `other_nb_codes`, without the training water ignore (as on a new fire at run time).
+diagnostic:
+  baseline: dnbr_otsu
+  go_share: 0.10
+  water_codes: [98]
+  other_nb_codes: [91, 92, 99]
+  table: fuel_diagnostic_v1.csv    # under the fuel sub-root; one row per fire and label variant

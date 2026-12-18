@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environment
+.venv
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+__marimo__/
+
+# macOS files
+._*
+.DS_Store
+
+# Model files: download them from the release (README, Install)
+/models/

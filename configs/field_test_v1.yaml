@@ -1,0 +1,74 @@
+# configs/field_test_v1.yaml — field-test scenes (burnmap.data.field_test): real scenes on which
+# to run the ENVI application. Full Sentinel-2 L2A tiles as Planetary Computer serves them (no
+# clip, no warp, no change of values) for one pre-fire and one post-fire date per fire. Every file
+# goes under --out, outside the data root. Units: acres, days, degrees.
+version: v1
+seed: 20261204
+data_config: configs/data_v1.yaml  # grid rule, role windows, selection limits, MTBS schema, FIRMS files
+readme: docs/FIELD_TEST.md         # copied to <out>/README.md if it exists (not in this repository)
+
+conus:
+  # Human-caused fires of the hold-out split (ignition year 2022, never read by training).
+  # The cause is the IRWIN cause of the WFIGS incident with the MTBS IRWIN ID. On 2026-12-04, 166 of
+  # the 421 hold-out fires had cause Human (143 Undetermined, 104 Natural, 8 with no record).
+  irwin_field: IRWINID             # MTBS field (EDW archive) with the IRWIN ID
+  cause_field: FireCause           # WFIGS field: Human, Natural, Undetermined, Unknown
+  cause: Human
+  per_region: 3                    # fires drawn per stratum (strata.level2 = NA_L2CODE): Level II
+alaska:
+  # Alaska is outside the pool (CONUS only), so no Alaska fire was trained on. Only 1 Alaska fire of
+  # 2022 to 2025 has cause Human, so the cause rule does not apply here.
+  event_id_prefix: AK              # MTBS Event_ID starts with the state code
+  incid_type: [Wildfire]
+  years: [2022, 2022]              # ignition year, first and last, inclusive
+  acres: [1000, 50000]             # MTBS BurnBndAc, inclusive: 1 or 2 Sentinel-2 tiles per fire
+  count: 3
+europe:
+  countries: [DE, FR]              # EFFIS COUNTRY codes
+  years: [2019, 2026]              # FIREDATE year, first and last, inclusive
+  per_country: 3                   # the largest by EFFIS AREA_HA; ties: the smaller id
+  # A check of the axis order of the WFS reply: a picked fire must lie in the lon/lat box of its
+  # country (west, south, east, north; France with Corsica).
+  country_bbox_deg:
+    DE: [5.8, 47.2, 15.1, 55.1]
+    FR: [-5.2, 41.3, 9.6, 51.2]
+
+sources:
+  dir: sources                     # under --out
+  wfigs:                           # WFIGS incident locations (IRWIN), ArcGIS feature service
+    url: "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Incident_Locations/FeatureServer/0/query"
+    fields: [IrwinID, FireCause, FireCauseGeneral, FireCauseSpecific, IncidentName]
+    max_url_chars: 2000            # measured 2026-12-04: a 1,977-character URL passed; 2,232 gave HTTP 404
+  effis:                           # EFFIS burnt areas (all seasons), WFS
+    url: "https://maps.effis.emergency.copernicus.eu/effis"
+    params: {service: WFS, request: GetFeature, version: "1.1.0", typename: "ms:modis.ba.poly", outputformat: geojson}
+    country_field: COUNTRY
+
+imagery:
+  tier: s2l2a                      # Sentinel-2 L2A only; no HLS backup tier
+  roles: {pre: pre_near, post: post_early}   # folder name: role of configs/data_v1.yaml
+  # The file assets of a Planetary Computer sentinel-2-l2a item (checked 2026-12-04; about 2.0 GiB
+  # per tile and date). Not taken: tilejson and rendered_preview (links to the tile service).
+  assets: [AOT, B01, B02, B03, B04, B05, B06, B07, B08, B09, B11, B12, B8A, SCL, WVP, visual,
+           product-metadata, granule-metadata, datastrip-metadata, safe-manifest, inspire-metadata]
+  threads: 4                       # parallel file downloads of one fire
+
+# One multi-band GeoTIFF per tile and date, beside the product folder:
+# <role>/<product><suffix>. The files of the product folder do not change.
+stack:
+  bands: [B02, B03, B04, B8A, B11, B12, SCL]   # asset keys in band order: the 6 model bands, then the QA layer
+  res_m: 20                        # pixel size, metres: the 20 m bands and SCL are copied; the 10 m bands are
+                                   # averaged over 2 x 2 pixels without DN 0 (resampling.s2_reflectance: average)
+  dtype: uint16                    # product DN, unchanged (no BOA offset applied); nodata = s2l2a.dn_nodata (0)
+  suffix: _stack_20m.tif
+  # One file has one overview method. Nearest (cog.overview_resampling.qa): an average of SCL class
+  # codes is no class, and the overviews are for display only (the tool reads full resolution).
+  overview_kind: qa
+
+outputs:
+  fires: fires_v1.gpkg             # GeoPackage, EPSG:4326 with an `epsg` column (the fires are global)
+  fires_csv: fires_v1.csv
+  scenes: scenes_v1.parquet
+  scenes_csv: scenes_v1.csv
+  log: download_log.tsv
+  report: report.txt

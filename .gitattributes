@@ -1,0 +1,5 @@
+# Line endings. The stager and the training loop record the SHA-256 of the config and lock files
+# (burnmap.config, burnmap.data.stage). These files must have LF on every computer, so that the
+# hash is the same on Windows, macOS and Linux.
+configs/** text eol=lf
+uv.lock text eol=lf

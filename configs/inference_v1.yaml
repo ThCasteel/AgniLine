@@ -1,0 +1,22 @@
+# configs/inference_v1.yaml — inference after training, and the hold-out decision. Training and
+# the gates used only the `selection` tile rule of configs/train_v1.yaml. Units: pixels (30 m),
+# metres.
+version: v1
+
+# Whole-fire tile blend against tile seams (burnmap.train.tiling, "c2e"). The ENVI tool
+# implements the same rule. Cost: two passes of the `selection` rule.
+tile_blend:
+  method: c2e                      # c2e: two tile grids, Hann-ratio weights; none: `selection` only
+  shift_px: 192                    # second grid shifted by selection.stride_px // 2 (384 // 2)
+
+# One scoring of the hold-out fires (split `test`, ignition year 2022) and of the no-fire
+# hold-out scenes (`neg_test`), and the rule by which the ViT arm replaces the CNN arm as default.
+# The bootstrap (n, CI level, seed) is evaluator.bootstrap of configs/train_v1.yaml; its groups
+# are hold-out units built with the fold-unit rule (folds.buffer_m of configs/data_v1.yaml, the
+# split clusters and shared AOIs). The independent subset of the hold-out fires (more than
+# 2 x folds.buffer_m from every development fire, no shared AOI) needs no value here.
+holdout:
+  base_arm: R2                     # AgniLine CNN: the configuration that the gates selected
+  candidate_arm: R11               # AgniLine ViT: the ViT arm that gate G10 kept
+  min_iou_diff_ci_low: -0.01       # CI lower bound of the mean IoU difference candidate - base (as G9)
+  empty_alpha: 0.05                # exact two-sided binomial test on the fires only one arm leaves empty

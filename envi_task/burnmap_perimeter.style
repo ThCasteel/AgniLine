@@ -1,0 +1,119 @@
+{
+  "schema": "envitask_3.3",
+  "show_preview": false,
+  "show_display_result": true,
+  "show_read_more": false,
+  "tab_groups": {
+    "Main": [
+      "PRE_RASTERS",
+      "PRE_PRODUCT",
+      "PRE_QA_RASTER",
+      "POST_RASTERS",
+      "POST_PRODUCT",
+      "POST_QA_RASTER",
+      "MODEL",
+      "OUTPUT_CLASSIFICATION_URI",
+      "OUTPUT_PROBABILITY_URI",
+      "OUTPUT_PERIMETER_URI",
+      "OUTPUT_PERIMETER_GEOJSON_URI"
+    ],
+    "Advanced": [
+      "RUNTIME",
+      "CUDA_DEVICE_ID",
+      "PRE_BOA_OFFSET",
+      "POST_BOA_OFFSET",
+      "CLOUD_MASK",
+      "TARGET_EPSG",
+      "TILE_BLEND",
+      "SAVE_MODEL_INPUT"
+    ]
+  },
+  "parameters": [
+    {
+      "name": "PRE_RASTERS",
+      "type": "ENVIRaster_UI",
+      "keywords": {
+        "MULTIPLE": true,
+        "DISABLE_SUB_RECT": true,
+        "DISABLE_BANDS": true,
+        "DISABLE_MASK": true,
+        "CALLBACK_FUNCTION": "burnmap_perimeter_ui_qa_callback"
+      }
+    },
+    {
+      "name": "PRE_PRODUCT",
+      "type": "IDLDropList_UI",
+      "keywords": {
+        "CALLBACK_FUNCTION": "burnmap_perimeter_ui_qa_callback"
+      }
+    },
+    {
+      "name": "PRE_QA_RASTER",
+      "type": "ENVIRaster_UI",
+      "keywords": {
+        "DISABLE_SUB_RECT": true,
+        "DISABLE_BANDS": true,
+        "DISABLE_MASK": true,
+        "BOTTOM_LABEL": " ",
+        "CALLBACK_FUNCTION": "burnmap_perimeter_ui_qa_callback"
+      }
+    },
+    {
+      "name": "POST_RASTERS",
+      "type": "ENVIRaster_UI",
+      "keywords": {
+        "MULTIPLE": true,
+        "DISABLE_SUB_RECT": true,
+        "DISABLE_BANDS": true,
+        "DISABLE_MASK": true,
+        "CALLBACK_FUNCTION": "burnmap_perimeter_ui_qa_callback"
+      }
+    },
+    {
+      "name": "POST_PRODUCT",
+      "type": "IDLDropList_UI",
+      "keywords": {
+        "CALLBACK_FUNCTION": "burnmap_perimeter_ui_qa_callback"
+      }
+    },
+    {
+      "name": "POST_QA_RASTER",
+      "type": "ENVIRaster_UI",
+      "keywords": {
+        "DISABLE_SUB_RECT": true,
+        "DISABLE_BANDS": true,
+        "DISABLE_MASK": true,
+        "BOTTOM_LABEL": " ",
+        "CALLBACK_FUNCTION": "burnmap_perimeter_ui_qa_callback"
+      }
+    },
+    {
+      "name": "MODEL",
+      "type": "IDLDropList_UI"
+    },
+    {
+      "name": "INPUT_MODEL",
+      "type": "IDLHidden_UI"
+    },
+    {
+      "name": "RUNTIME",
+      "type": "IDLDropList_UI"
+    },
+    {
+      "name": "PRE_BOA_OFFSET",
+      "type": "IDLDropList_UI"
+    },
+    {
+      "name": "POST_BOA_OFFSET",
+      "type": "IDLDropList_UI"
+    },
+    {
+      "name": "CLOUD_MASK",
+      "type": "IDLDropList_UI"
+    },
+    {
+      "name": "TILE_BLEND",
+      "type": "IDLDropList_UI"
+    }
+  ]
+}

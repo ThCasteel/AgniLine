@@ -1,0 +1,88 @@
+# configs/negatives_v1.yaml — no-fire scenes. Units: metres, days, degrees.
+# The scenes add no model class: the model output stays burned or unburned, and every pixel of a
+# no-fire scene is labelled unburned. The scene groups only give variety.
+version: v1
+seed: 20261123
+data_config: configs/data_v1.yaml   # the fire config that gives the grid rule and the role windows
+
+# Own sub-root under the data root, with the fire layout: negatives_v1.parquet, grids/, stacks/,
+# qa/, lists/. The fire tools (merge_qa, verify --all) never see these folders.
+root: negatives
+catalogue: configs/negatives_catalogue_v1.csv   # one candidate per row: id, scene_group, lon, lat, t0, t1, note
+table: negatives_v1.parquet        # GeoParquet, EPSG:4326 with an `epsg` column (the scenes are global, so not EPSG:5070)
+log: negatives_log_v1.csv          # every candidate with its check results
+sets: {dev: neg_dev, holdout: neg_test}
+
+scene_groups:
+  stable:                          # same land cover on both dates
+    [beach, tidal_flat, tundra, bare_rock, sand_desert, dark_lava, salt_flat, city, suburb_industry,
+     mine, forest, wetland, mangrove, grassland, shrubland]
+  change:                          # a change between the dates that is not fire
+    [crop_harvest, ploughing, grass_curing, leaf_off, drought_onset, drought_stable, logging,
+     storm_damage, flood_drawdown, snow_melt, mountain_shadow, irrigation, old_burn_scar]
+# One run, no top-up. per_group is the target of a group: the minimum to report (verify prints
+# each group under it). The build accepts every candidate that passes N01 to N04, up to
+# candidate_factor x the target, and all of them are staged and used. The crop draw takes the
+# scene group first, so the number of scenes does not change a group's share.
+per_group: 50
+# Terrain shadow is very often mapped as burn, in islands, so this group is larger. Its pairs
+# must differ in sun elevation (pre in high sun, post in low sun, no snow) on steep relief.
+# Targets: 27 groups x 50 + 100 = 1,450 scenes (minimum); the table holds at most 2,030.
+per_group_overrides: {mountain_shadow: 100}
+candidate_factor: 1.4              # most scenes that the build accepts per group = factor x target (70; 140)
+conus_min_frac: 0.5                # share of accepted scenes inside CONUS (LANDFIRE coverage)
+# Outside CONUS, use only places where fire is plainly not possible (high mountains such as the
+# Himalaya, the centres of very large cities such as Shanghai and Tokyo, bare rock, sand, salt,
+# lava, ice margins). Only these scene groups may have scenes outside CONUS. Every other group
+# (vegetation, farmland, wetland, drought, logging, storm, flood, old burn scars) is in CONUS
+# only, where the VIIRS files give a strong fire check.
+outside_conus_groups:
+  [mountain_shadow, city, suburb_industry, bare_rock, sand_desert, dark_lava, salt_flat, mine,
+   tundra, snow_melt, beach]
+
+# Geometry. The pseudo-perimeter is a square at the scene centre in the scene UTM CRS; the grid
+# is the fire grid rule (data_v1.yaml grid.aoi_buffer_m), so the AOI is about 20 km.
+core_side_m: 4000
+utm_epsg_range: [32601, 32660]     # WGS 84 / UTM north, any zone
+limits: {lat: [1.0, 80.0], antimeridian_margin_deg: 1.0}   # v1: northern hemisphere only
+tiers: [s2l2a]                     # no HLS tier for no-fire scenes
+
+# Pseudo event dates in the catalogue: the role windows of data_v1.yaml apply to t0 and t1.
+dates:
+  default_span_d: 7                # t1 - t0 for a stable pair
+  max_span_d: 125                  # as data_v1.yaml dates.max_span_d
+  last_day: "2025-12-31"           # the yearly FIRMS files end in 2025
+
+# Rejections at table build. Windows are days relative to t0 (before) and t1 (after).
+checks:
+  # n01: a fire detection or a mapped burn in the AOI, from 30 d before the earliest pre_near day
+  # (t0 - 60 d) to the latest post_early day (t1 + 45 d). A wider window rejects scenes for burns
+  # that the pair cannot show; an older scar is not a new burn and keeps label 0.
+  # Sources: the yearly VIIRS files of the US (vegetation-fire detections, every confidence) and
+  # the MODIS burned-area product MCD64A1 on Planetary Computer.
+  # Burn_Date 1 to 366 = burned on that day of the year; -1 = not mapped (snow, cloud).
+  # Rule: a detection or a mapped burn in the AOI and window rejects the scene, from either
+  # source. A scene with at least min_aoi_pixel_frac of its AOI inside the US is checked by the
+  # VIIRS files, and that is enough; MCD64A1 adds a rejection where it has data. Every other
+  # scene (outside the US, or across the border) needs MCD64A1 for its whole window: the product
+  # must cover at least min_aoi_pixel_frac of the AOI pixels, and a month with more than
+  # max_unmapped_frac of the AOI not mapped cannot show that nothing burned, so that scene is
+  # rejected.
+  n01:
+    window_before_d: 90
+    window_after_d: 45
+    sources: [firms_us, mcd64a1]
+    mcd64a1: {collection: modis-64A1-061, asset: Burn_Date, burned_doy: [1, 366], unmapped: -1,
+              max_unmapped_frac: 0.5, min_aoi_pixel_frac: 0.95, workers: 4}
+  # n02: distance to every fire AOI and to the two check fires (data_v1.yaml dev_fires).
+  # inherit_fold_near_dev is off: no scene near a fire is accepted. The ground of the fires gets
+  # its no-fire examples from the control pairs (configs/controls_v1.yaml) and the null pairs,
+  # which are in the fold of their fire by construction; distance alone is not a proof of
+  # independence.
+  n02: {min_distance_m: 30000, inherit_fold_near_dev: false}
+  # n03: the window is that of the other-burn mask (data_v1.yaml labels.other_burn_window_d).
+  n03: {window_before_d: 270, window_after_d: 80}   # an MTBS burn in the AOI (CONUS)
+  n04: limits                                       # outside the latitude and longitude limits
+
+# Hold-out and folds. A unit joins scenes closer than unit_distance_m (geodesic).
+assignment: {holdout_frac: 0.20, unit_distance_m: 30000, folds: 5}

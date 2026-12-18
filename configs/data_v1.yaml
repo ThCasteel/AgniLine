@@ -1,0 +1,258 @@
+# configs/data_v1.yaml — every data parameter. Units: metres, days, acres, unitless reflectance.
+version: v1
+seed: 20261109
+
+conventions:
+  reflectance: {dtype: int16, scale: 1.0e-4, nodata: -32768}   # stored = round(1e4 * rho), no clamp
+  acre_m2: 4046.8564224          # international acre; areas are geodesic on WGS 84
+  vector_crs: "EPSG:5070"        # vector work across fires
+  mtbs_crs: "EPSG:4269"          # MTBS as read (checked by data.register)
+  utm_epsg_base: 32600           # WGS 84 / UTM north = 32600 + zone
+  utm_epsg_range: [32610, 32619] # CONUS zones (checked by data.verify)
+
+# MTBS field names. Code uses the portal names internally.
+schema:
+  default: edw
+  portal:
+    Event_ID: Event_ID
+    Incid_Name: Incid_Name
+    Incid_Type: Incid_Type
+    BurnBndAc: BurnBndAc
+    Ig_Date: Ig_Date
+    Asmnt_Type: Asmnt_Type
+    Pre_ID: Pre_ID
+  edw:
+    Event_ID: FIRE_ID
+    Incid_Name: FIRE_NAME
+    Incid_Type: FIRE_TYPE
+    BurnBndAc: ACRES
+    Ig_Date: IG_DATE
+    Asmnt_Type: ASMNT_TYPE
+    Pre_ID: PRE_ID
+  ig_date_format: {portal: null, edw: "%Y%m%d"}
+
+# Static sources under the data root. `{root}` is replaced by the data root.
+sources:
+  mtbs_archive: raw/mtbs/S_USA.MTBS_BURN_AREA_BOUNDARY.gdb.zip
+  mtbs_schema: edw
+  mtbs_5070: raw/mtbs/mtbs_5070.gpkg
+  mtbs_all_5070: pool/mtbs_all_5070.gpkg
+  eco_l3_archive: raw/eco/us_eco_l3.zip
+  eco_l3_vsi: "/vsizip/{root}/raw/eco/us_eco_l3.zip/us_eco_l3.shp"
+  eco_l3_fields: [US_L3CODE, NA_L2CODE, NA_L1CODE]
+  firms_dir: raw/firms
+  firms_fields: [latitude, longitude, acq_date, confidence]
+  firms_files:                   # yearly country files; `url` is used only by burnmap.data.download
+    snpp:
+      pattern: "viirs-snpp_{year}_United_States.csv"
+      years: [2017, 2025]
+      url: "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/{year}/viirs-snpp_{year}_United_States.csv"
+    noaa20:
+      pattern: "viirs-jpss1_{year}_United_States.csv"
+      years: [2020, 2025]
+      url: "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-jpss1/{year}/viirs-jpss1_{year}_United_States.csv"
+  firms_vegetation_type: 0       # rows with another `type` are dropped; no column, no filter
+  firms_low_confidence: l
+  register: register/data_register_v1.csv
+  sha256sums: raw/SHA256SUMS
+  download_log: raw/download_log.tsv
+  # Reference documents directly in the data root (plans, notes, reports). They mention `sig=` as
+  # text, so the `sig=` check of register --verify skips them. Files in subfolders are always
+  # checked, and so is every file for the FIRMS key.
+  reference_docs: ["*.md", "*.docx"]
+  # Static-source downloads (burnmap.data.download). Each path is under the data root and starts
+  # with raw/. The URLs are the ones fetched on 2026-11-10 (raw/download_log.tsv). The FIRMS
+  # yearly files come from `firms_files` above.
+  downloads:
+    retries: 3                   # extra attempts after a connection error, HTTP 429 or 5xx
+    retry_delay_s: 5             # wait before each extra attempt, seconds
+    timeout_s: 3600              # socket timeout of one request, seconds
+    files:
+      - path: raw/mtbs/S_USA.MTBS_BURN_AREA_BOUNDARY.gdb.zip   # = mtbs_archive
+        url: "https://data.fs.usda.gov/geodata/edw/edw_resources/fc/S_USA.MTBS_BURN_AREA_BOUNDARY.gdb.zip"
+      - path: raw/mtbs/S_USA.MTBS_BURN_AREA_BOUNDARY.zip       # no .shp inside; in raw/SHA256SUMS
+        url: "https://data.fs.usda.gov/geodata/edw/edw_resources/shp/S_USA.MTBS_BURN_AREA_BOUNDARY.zip"
+      - path: raw/eco/us_eco_l3.zip                            # = eco_l3_archive
+        url: "https://dmap-prod-oms-edc.s3.us-east-1.amazonaws.com/ORD/Ecoregions/us/us_eco_l3.zip"
+      - path: raw/gacc/gacc_layer_info.json                    # layer name and edit date
+        url: "https://services3.arcgis.com/T4QMspbfLg3qTGWY/ArcGIS/rest/services/DMP_NationalGACCBoundaries_Public/FeatureServer/0?f=json"
+      - path: raw/gacc/gacc.geojson                            # GACC polygons, EPSG:4326
+        url: "https://services3.arcgis.com/T4QMspbfLg3qTGWY/ArcGIS/rest/services/DMP_NationalGACCBoundaries_Public/FeatureServer/0/query?where=1%3D1&outFields=GACCName,GACCAbbreviation&outSR=4326&f=geojson"
+  gacc: raw/gacc/gacc.geojson    # GACC polygons (EPSG:4326 as read); pool attribute only
+  # FIRMS area API, First Point only. The key comes from FIRMS_MAP_KEY and never reaches a file
+  # or a log: the download log records `{key}` unfilled.
+  firms_api:
+    url: "https://firms.modaps.eosdis.nasa.gov/api/area/csv/{key}/{product}/{bbox}/{days}/{date}"
+    products:                    # all VIIRS 375 m products; date_src api_sp if SP has detections
+      sp: [VIIRS_SNPP_SP, VIIRS_NOAA20_SP, VIIRS_NOAA21_SP]
+      nrt: [VIIRS_SNPP_NRT, VIIRS_NOAA20_NRT, VIIRS_NOAA21_NRT]
+    day_range: 5                 # days per request, the API maximum (checked 2026-11-17)
+    query_buffer_m: 2000         # query box = bounds of the AOI buffered in EPSG:5070, in EPSG:4326
+    dir: raw/dev/first_point/firms
+    pattern: "firms_first_point_{product}_{date}.csv"   # {date} = first day of the request
+
+pool:
+  incid_type: [Wildfire, Wildland Fire Use]
+  asmnt_type: [Initial, Extended]
+  require_pre_id: true
+  ignition: ["2018-01-01", "2024-12-31"]
+  # Census years (Sentinel-2C era): every qualifying fire, not sampled.
+  census_ignition: ["2025-01-01", "2026-12-31"]
+  # MTBS maps no fire below 500 ac (East) or 1,000 ac (West): a floor of 100 ac instead of
+  # 500 ac adds 1 fire.
+  min_acres: 100
+  dev_exclusion_m: 25000
+  # pool/mtbs_all_5070.gpkg, used only for the other-burn mask (labels.other_burn_*).
+  aux_ignition: ["2017-01-01", "2026-12-31"]
+
+strata: {level2: NA_L2CODE, level1: NA_L1CODE, level3: US_L3CODE}
+# The target is above every stratum size, so n_h = N_h and every pool fire is taken. No fire is a
+# reserve fire.
+sample: {target: 100000, floor: 10, reserve: 0.15}
+# pool/distribution_dims_v1.csv: fire count and acres of the pool by each dimension. GACC and
+# l3_frac go into pool_v1.gpkg only, never into splits_v1.parquet.
+distribution:
+  gacc_field: GACCAbbreviation
+  dims: [NA_L2CODE, US_L3CODE, GACCAbbreviation, year, size_class]
+  # Left-closed classes; the last class is open; the first edge is pool.min_acres.
+  size_class_edges_ac: [100, 500, 1000, 5000, 10000, 50000, 100000]
+clusters: {buffer_m: 5000}
+splits:
+  # Every fire with ignition in a hold-out year is the test set (split `holdout_split`);
+  # training and gate code never read it. Every other fire is a development fire. The cluster
+  # rule below then gives all of them to `train`: there is no val and no cal split.
+  holdout_years: [2022]
+  holdout_split: test
+  fractions: {train: 1.0, val: 0.0, cal: 0.0, test: 0.0}   # cluster rule for the fires outside the hold-out years
+  min_clusters: 4                # a stratum with fewer clusters is pooled at Level I
+  min_split_distance_m: 10000    # between the splits of the cluster rule (checked by data.verify)
+  fraction_tolerance: 0.03       # checked by data.verify
+folds:                           # cross-validation folds over the development fires
+  k: 5
+  pool: [train]                  # the development fires; hold-out rows are never read
+  seed: 20261109
+  # buffer_m: with every pool fire, a 30 km rule (buffer_m 15000) joins 421 fires into one fold
+  # unit, and fold 0 gets 661 fires for a target of 473. At 20 km the largest unit has 163 fires
+  # and the folds are 497, 448, 448, 525, 447 (worst 11%).
+  buffer_m: 10000                # fold units: fires closer than 2 x 10 km are in one fold
+  size_tolerance: 0.20           # every fold within 20% of (pool fires)/k (checked by data.verify)
+
+dev_fires:
+  pine_gulch: {event_id: CO3933610852620200731, epsg: 32612}
+  first_point:
+    event_id: first_point
+    epsg: 32617
+    aoi: raw/dev/first_point/aoi/First_Point_2026_AOI.gpkg
+    ignition: "2026-02-12"       # WFIGS 2026-FLFLS-1600129, FireDiscoveryDateTime 2026-02-12 16:38Z
+    pre_dir: raw/dev/first_point/pre
+    post_dir: raw/dev/first_point/post
+    clear_pair: {pre: "2026-02-06", post: "2026-02-21"}
+
+dates:
+  firms_buffer_m: 750
+  days_before_ignition: 5
+  days_after_ignition: 120
+  fallback_span_d: 7
+  max_span_d: 125                # limit of t1 - t0 (checked by data.verify)
+  flag_span_d: 60                # flag F01
+  flag_gap_d: 14                 # flag F01
+
+grid: {res_m: 30, aoi_buffer_m: 8000}
+core_zone: {buffer_m: 2000}      # perimeter buffer for the validity test (training)
+
+# Image roles. Windows are days relative to the anchor date.
+roles:
+  pre_near: {anchor: t0, window_d: [-60, -1], order: latest, required: true}
+  pre_prev: {anchor: t0, window_d: [-120, null], order: latest, required: false, after: pre_near, gap_d: 10}
+  post_early: {anchor: t1, window_d: [1, 45], order: earliest, required: true}
+  post_late: {anchor: t1, window_d: [15, 75], order: earliest, required: false, after: post_early, gap_d: 10}
+canonical_pair: [pre_near, post_early]
+
+selection:
+  max_cloud_cover: 80            # mean tile eo:cloud_cover of a day, percent
+  max_days: 8
+  accept_valid_core: 0.90
+  min_valid_core: 0.70           # 0.70 to 0.90 sets flag F06
+
+tiers: [s2l2a, hls]
+stac_api: "https://planetarycomputer.microsoft.com/api/stac/v1"
+
+# Band order everywhere: blue, green, red, nir (narrow), swir16, swir22.
+bands: [blue, green, red, nir, swir16, swir22]
+
+s2l2a:
+  collection: sentinel-2-l2a
+  assets: [B02, B03, B04, B8A, B11, B12]
+  qa_asset: SCL
+  dn_dtype: uint16
+  dn_nodata: 0
+  offset_baseline: 4.0           # float(s2:processing_baseline) >= 4.0 ...
+  offset_dn: -1000               # ... then rho = 1e-4 * (DN - 1000)
+  scl_invalid: [0, 1, 8, 9, 10, 11]
+  scl_dilate_px: 1               # one 30 m pixel, 3 x 3
+  scl_shadow: [2, 3]
+  scl_unclassified: [7]
+  scl_water: [6]
+
+hls:
+  collections: [hls2-l30, hls2-s30]
+  assets:
+    hls2-l30: [B02, B03, B04, B05, B06, B07]
+    hls2-s30: [B02, B03, B04, B8A, B11, B12]
+  qa_asset: Fmask
+  dn_dtype: int16
+  dn_nodata: -9999
+  fmask_fill: 255
+  fmask_bits: {cloud: 1, adjacent: 2, shadow: 3, snow: 4, water: 5, aerosol_low: 6, aerosol_high: 7}
+  fmask_invalid_bits: [cloud, adjacent, snow]
+  fmask_invalid_aerosol_level: 3
+
+# Supplied GeoTIFFs in the First Point format.
+local:
+  band_descriptions: [B2, B3, B4, B8A, B11, B12]
+  dn_nodata: 0                   # DN 0 in any of the six bands is nodata
+  offset_dn: 0
+  brightness_blue_max: 0.15      # used only when no SCL exists; sets flag F07
+
+mndwi_water_min: 0.0             # MNDWI = (green - swir16) / (green + swir16) > 0.0 -> water flag
+
+resampling:
+  s2_reflectance: average
+  hls_same_zone: nearest         # no resampling: tile grid equals the fire grid
+  hls_other_zone: bilinear
+  qa: nearest
+  local_reflectance: average
+
+qa_bits: {shadow_suspect: 0, water: 1, warped: 2, scl_unclassified: 4}
+
+cog:
+  compress: DEFLATE
+  predictor: 2
+  blocksize: 512
+  overview_resampling: {reflectance: average, qa: nearest, label: nearest}
+
+labels:
+  burned: 1
+  unburned: 0
+  ignore: 255
+  boundary_band_m: 30            # pixel-centre rule (all_touched = false)
+  other_burn_buffer_m: 30        # buffer of the other MTBS burns (label 255)
+  other_burn_window_d: [-270, 80]  # ignition in [t0 - 270 d, t1 + 80 d]
+  max_area_err: 0.02             # R08
+  min_burned_px: 100             # R09
+
+checks:
+  reflectance_range: [-0.05, 1.5]   # R07
+  reflectance_range_max_frac: 0.01  # R07: more than 1% of valid pixels outside the range
+  f03_ring_m: [1000, 3000]          # F03
+  f03_min_dnbr: 50                  # F03, dNBR x 1000
+  f03_dnbr_scale: 1000
+  f04_max_warped_frac: 0.05         # F04
+  smoke_percentile_range: [-0.05, 1.0]   # smoke test: 1st and 99th percentile of each band
+  smoke_blue_p1_range: [-0.02, 0.08]     # smoke test: 1st percentile of blue
+  smoke_max_water_frac: 0.02             # smoke test: water flag inside the Pine Gulch perimeter
+
+quicklook: {rgb: [swir22, nir, red], stretch_percent: [2, 98]}
+
+smoke_list: {order: [dev, toy10], toy_strata: 10}
+stage_order: [dev, toy10, val, train, cal, test, rest]   # development fires before cal and test

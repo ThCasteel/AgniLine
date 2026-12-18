@@ -1,0 +1,205 @@
+# configs/train_v1.yaml — every training and evaluation parameter.
+# Distances in metres, reflectance unitless.
+version: v1
+
+input:
+  bands_per_date: 6
+  order: [pre, post]
+  nodata_after_standardization: 0.0
+  norm_roles: [pre_near, post_early]
+  # Statistics over all development fires (never a 2022 fire, never a no-fire scene).
+  norm_pool: [train]
+
+model:
+  archs: [fcsiamconc, fcsiamdiff, vitsiam]   # vitsiam: arms R11 and R11c only
+  encoder: resnet34
+  in_channels: 6
+  classes: 1
+  encoder_weights: imagenet
+  b5: {layers: 3, hidden_channels: 64, kernel: 1}
+  dropout:                         # network dropout (not augment.dropout_p)
+    siamese: {p: 0.2, levels: 2}   # one channel mask for both dates, deepest 2 encoder levels, before fusion
+    b5: {p: 0.1}                   # after each hidden layer
+  vit:                             # ViT shared-encoder arm vitsiam (src/burnmap/train/vit.py)
+    weights:                       # the self-supervised MAE base only; never a fine-tuned checkpoint
+      repo: ibm-nasa-geospatial/Prithvi-EO-2.0-300M
+      revision: 9eb1b1102806593963daa333bcc491b1c6f8562f
+      file: Prithvi_EO_V2_300M.pt
+      sha256: faab2c8b776f0723f93431747603a7ec586a54fc45473613b4322c29752486e7   # 1,326,658,396 bytes
+    embed_dim: 1024
+    depth: 24
+    heads: 16
+    mlp_ratio: 4.0
+    patch_px: 16                   # one token = 16 px = 480 m
+    pretrain_px: 224               # pretraining image: a 14 x 14 token grid
+    ln_eps: 1.0e-5
+    pretrained_norm:               # pretraining statistics in DN = 10^4 x reflectance (model config.json)
+      dn_per_unit: 10000.0
+      mean: [1087.0, 1342.0, 1433.0, 2734.0, 1958.0, 1363.0]
+      sd: [2248.0, 2179.0, 2178.0, 1850.0, 1242.0, 1049.0]
+    taps: [6, 12, 18, 24]          # 1-based blocks
+    lora: {rank: 8, alpha: 8.0, targets: [qkv, proj, fc1, fc2]}
+    canon_blocks: 0                # R11c: 6
+    neck_channels: 256
+    branch_channels: [32, 64, 128] # strides 1, 2, 4; R11b: []
+    decoder_channels: [256, 128, 64, 32, 16]
+
+crop:
+  size_px: 256
+  min_labelled_frac: 0.50
+  max_redraws: 10
+
+sampling:
+  crops_per_fire: 8
+  # Overfit run (--overfit-fires): 2 fires x 8 crops is less than one batch of 32, and the loop
+  # refuses an epoch shorter than one batch.
+  overfit_crops_per_fire: 128
+  # control = the pair of the same fire one year before it (pre_ctrl -> post_ctrl,
+  # $DATA/controls), label 0. A fire without a control pair draws a null pair; without pre_prev,
+  # a real pair.
+  pair: {real: 0.80, control: 0.10, "null": 0.05, swap: 0.05}
+  # Null pairs in both time orders. forward = pre_prev -> pre_near; reverse = pre_near -> pre_prev,
+  # so that the model also sees growing shadow and drying vegetation with no fire.
+  null_order: {forward: 0.5, reverse: 0.5}
+  real_pre: {pre_near: 0.8, pre_prev: 0.2}
+  real_post: {post_early: 0.7, post_late: 0.3}
+  crop_type: {boundary: 0.50, interior: 0.15, exterior: 0.35}
+  boundary_offset_px: 96
+  # No-fire scenes ($DATA/negatives). Their crops are added to the crops_per_fire crops of the
+  # training fires so that they are `share` of the epoch. A crop first draws its scene group, then
+  # a scene of that group: every group has weight 1, except the groups in `group_weights`, so the
+  # number of scenes in a group does not change its share. The crop position is uniform in the
+  # AOI and the label is 0 (255 from nodata and water only).
+  # group_weights: terrain shadow is very often mapped as burn, in islands.
+  negatives:
+    share: 0.15
+    balance: scene_group
+    group_weights: {mountain_shadow: 2.0}
+    pair: [pre_near, post_early]
+
+augment:
+  d4: true
+  noise_sd: 0.005
+  gain: [0.95, 1.05]
+  dropout_p: 0.2
+  dropout_max_frac: 0.25
+
+loss:
+  pos_weight_crops: 2000
+  pos_weight_clip: [1, 5]
+  pos_weight_scope: fires          # no-fire crops do not enter the pos_weight estimate
+  dice: true
+  ignore: 255
+  # Run R8 (gate G3); the values are not tuned. The term is the mean of sigmoid(logit) x d, where
+  # d is the signed distance to the label boundary in pixels (negative inside the burn), clipped
+  # to +-clip_px and divided by clip_px; 16 px = 480 m. Its weight rises linearly to `weight` over
+  # the first ramp_epochs epochs.
+  boundary: {enabled: false, weight: 0.1, clip_px: 16, ramp_epochs: 10}
+
+# Fuel-group head (LANDFIRE FBFM40 in 5 groups). Training only: it reads the shared encoder,
+# never feeds the change decoder, and is removed before export. The loss applies only to an image
+# dated before the event's t0 that has a fuel file ($DATA/fuel/<ID>/fuel_fbfm40.tif).
+aux:
+  fuel:
+    enabled: false                 # true only in run R12
+    classes: 5                     # 0 non-burnable, 1 agriculture, 2 grass, 3 grass-shrub and shrub, 4 timber and slash
+    ignore_index: 255
+    weight: 0.2                    # loss = burn loss + weight * cross-entropy
+    label_smoothing: 0.1
+    head_channels: 64
+    levels: 4                      # deepest encoder levels that the head reads
+    min_macro_iou: 0.20            # report only: below this on most folds, the fuel labels are too noisy
+
+optimizer:
+  name: adamw
+  lr: 3.0e-4
+  weight_decay: 1.0e-2
+  batch: 32
+  precision: bf16-mixed
+  max_epochs: 60
+
+selection:
+  tile_px: 512
+  margin_px: 64
+  stride_px: 384
+  padding: reflect
+  metric: mean_fire_iou
+  plateau: {mode: max, factor: 0.5, patience: 4}
+  stop_patience: 12
+  min_delta: 0.0                 # plateau scheduler (absolute threshold) and stop rule; improvement is strict
+  tile_batch: 8                  # tiles per forward pass in whole-fire inference
+
+threshold: 0.5
+seeds: [0, 1, 2, 3, 4]           # the fold f run of every arm uses seed f
+
+# Gate evaluator (whole fires, fire UTM metres).
+evaluator:
+  majority_window_px: 3
+  majority_min: 5
+  min_component_px: 45          # 4 ha at 30 m; smaller burned components and holes are removed
+  connectivity: 4
+  simplify_m: 15                # Douglas-Peucker
+  ring_sample_m: 10             # spacing of points on exterior rings for ASSD and HD95
+  hd_percentile: 95
+  # The bootstrap resamples fold units (folds_v1 'unit').
+  bootstrap: {n: 10000, ci: 0.95, seed: 20261109, unit: fold_unit}
+  canonical_pair: [pre_near, post_early]
+  delay_pair: [pre_near, post_late]
+
+# Baselines. dNBR' = 1000 * (NBR_pre - NBR_post) minus its AOI median.
+baselines:
+  dnbr_scale: 1000
+  dnbr42: {threshold: 42}
+  rbr35: {threshold: 35, denominator_offset: 1.001}
+  dnbr_otsu: {bins: 256}
+
+gates:
+  g1: {min_assd_gain: 0.10, min_iou_diff_ci_low: -0.01}
+  g3: {min_assd_gain: 0.05}
+  g5: {min_assd_gain: 0.05}        # optional ablation R9 (dropout p = 0)
+  g6: {min_assd_gain: 0.05}        # optional ablation R10 (additive noise and gain off)
+  g9: {min_iou_diff_ci_low: -0.01} # a ViT arm replaces the selected CNN configuration
+  g10: {min_assd_gain: 0.05}       # keep the Canon mixers (R11c against R11)
+  # g11: fuel arm R12 against its parent.
+  g11: {min_iou_diff_ci_low: -0.005, max_commission_diff_ci_high: 0.01}
+  experiments: {min_iou_gain_ci_low: 0.0}   # test-time flips and the CNN + ViT mean-logit ensemble
+  cutoff: "2026-12-16T12:00:00"    # an arm with fewer than 5 folds at this time is reported, not scored
+  arm_order: [R1, R2, R11, R3, R8, R12, R11c, R9, R10]   # priority when a GPU is free; R0 runs on CPU
+
+# Runs. `arch: parent` is the R1/R2 arm with the higher out-of-fold mean per-fire IoU, given with
+# `--parent` (burnmap.train.loop). `set` lists the declared config differences of the run as
+# dotted keys; the run log records them. `stretch` runs write to $RUNS/stretch/<arm>.
+runs:
+  R0: {arch: b5}
+  R1: {arch: fcsiamconc}
+  R2: {arch: fcsiamdiff}
+  R3: {arch: parent, set: {"sampling.pair": {real: 1.0, control: 0.0, "null": 0.0, swap: 0.0}}}
+  R8: {arch: parent, set: {"loss.boundary.enabled": true}}
+  R9: {arch: parent, set: {"model.dropout.siamese.p": 0.0}}
+  R10: {arch: parent, set: {"augment.noise_sd": 0.0, "augment.gain": [1.0, 1.0]}}
+  R11: {arch: vitsiam, stretch: true}
+  R11c: {arch: vitsiam, stretch: true, set: {"model.vit.canon_blocks": 6}}
+  R12: {arch: parent, set: {"aux.fuel.enabled": true}}
+
+# Label review of the worst out-of-fold fires, report only in v1.
+review: {label_bottom_frac: 0.05}
+
+# Test-time augmentation is an experiment on saved checkpoints; adopted only on a
+# paired-bootstrap gain over fold units. Views are flipped back before averaging.
+tta:
+  enabled: false
+  view_sets:
+    flips: [identity, hflip, vflip]
+    d4: [identity, hflip, vflip, rot90, rot180, rot270, transpose, antitranspose]
+
+export:
+  input_name: x
+  output_name: logit
+  input_shape: [1, 12, 512, 512]
+  max_ir_version: 10
+  max_opset: 21
+  opset: 18
+  fallback_opset: 17
+  max_bytes: 2147483648
+  parity_atol: 1.0e-4
+  parity_random_tensors: 3         # random input tensors of the export parity check

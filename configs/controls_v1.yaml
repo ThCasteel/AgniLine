@@ -1,0 +1,36 @@
+# configs/controls_v1.yaml — control pairs. Units: metres, days.
+# A control pair is the image pair of a fire one year before the fire: the same ground, the same
+# two days of the year, no fire. Every pixel is labelled unburned. Control pairs do not change
+# the fire stacks.
+version: v1
+
+# Own sub-root under the data root: controls/stacks/<split>/<Event_ID>/ with the files
+# pre_ctrl.tif, pre_ctrl_qa.tif, post_ctrl.tif, post_ctrl_qa.tif, label_ctrl.tif, meta.json,
+# quicklook.png and .complete, on the grid of the fire. Rejections: controls/qa/rejections/.
+root: controls
+roles: {pre: pre_ctrl, post: post_ctrl}
+
+# A control pair is built only for a fire whose stack has `.complete`. Each control image
+# mirrors one image of the fire stack: the control day is the day of that image minus shift_d.
+source_roles: {pre: pre_near, post: post_early}
+shift_d: 365
+# Search the control day +- window_d. The days are tried nearest to the control day first, so
+# that the sun elevation and the season match the fire pair. The validity rule is the rule of
+# the fire roles (data_v1.yaml selection: accept at 0.90 valid core pixels, 0.70 with flag F06).
+window_d: 20
+tier: same_as_fire                 # the control pair uses the tier of the fire stack (s2l2a or hls)
+
+# label_ctrl.tif: 0 everywhere, 255 where another burn can show in the control pair. The burns
+# come from every MTBS perimeter (raw/mtbs/mtbs_5070.gpkg, any type, any size) with ignition
+# from window_before_d before the pre_ctrl day to window_after_d after the post_ctrl day,
+# buffered by buffer_m (the values of labels.other_burn_window_d and other_burn_buffer_m in
+# data_v1.yaml). The target fire ignites one year later, so its perimeter is unburned here: that
+# is the purpose of the pair.
+other_burns: {source: raw/mtbs/mtbs_5070.gpkg, window_before_d: 270, window_after_d: 80, buffer_m: 30}
+
+# Rejection codes, in controls/qa/rejections/<Event_ID>.json. A rejected control pair does not
+# change the fire: training then draws a null pair for that fire.
+rejections:
+  no_fire_stack: RC1               # the fire has no finished stack
+  no_items: RC4                    # no image in a control window
+  not_enough_valid: RC5            # no day reaches the validity rule

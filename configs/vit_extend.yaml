@@ -1,0 +1,4 @@
+# Continuation of nested ViT folds that ran to optimizer.max_epochs (train_v1.yaml, 60).
+# Only the epoch limit changes. The value is the R2L limit (train_v2.yaml, runs.R2L). Folds that
+# stopped early keep their result.
+max_epochs: 100

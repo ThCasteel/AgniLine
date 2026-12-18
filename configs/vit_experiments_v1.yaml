@@ -1,0 +1,22 @@
+# Development experiments on the 30 m fire grids. Do not change these values once training starts.
+version: vit-experiments-v1
+arms:
+  r11: {}
+  overlap:
+    model.vit.overlap_kernel_px: 3
+  fuel:
+    aux.fuel.enabled: true
+  post-only:
+    model.vit.post_only: true
+
+diagnostics:
+  phase_offsets_px: [0, 4, 8, 12]
+  core_px: 128
+  context_missing_fractions: [0.25, 0.50, 0.75]
+  context_seed: 20261209
+
+nested:
+  inner_fold_offset: 1
+  max_complete_miss_rate: 0.02
+  boundary_scale_m: 480.0
+  boundary_weight: 0.1
